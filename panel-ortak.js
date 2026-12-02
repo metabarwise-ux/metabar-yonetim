@@ -76,6 +76,7 @@
     '.mwp-rol{display:flex;gap:4px;background:var(--ink2);border-radius:999px;padding:4px;flex-wrap:wrap}.mwp-rol button{border:0;background:none;color:#fff;font-weight:700;font-size:13.5px;padding:7px 14px;border-radius:999px;cursor:pointer}.mwp-rol button:hover{background:rgba(255,255,255,.08)}.mwp-rol button[aria-pressed=true]{background:var(--hl);color:var(--ink)}' +
     '.mwp-host:empty{display:none}.mwp-host{min-width:0}.mwp-yuk{display:flex;align-items:center;justify-content:center;min-height:120px}' +
     '.mwp-chip{display:inline-flex;align-items:center;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--s2);color:var(--brand-strong)}.mwp-chip.k{background:var(--bad-soft);color:var(--bad)}.mwp-chip.s{background:var(--hl-soft);color:var(--warn)}.mwp-chip.y{background:var(--ok-soft);color:var(--ok)}.mwp-chip.i{background:var(--ink);color:#fff}' +
+    '.mwp-kabuk .mw-head>div:first-child>h1.mw-h1,.mwp-kabuk .mw-head>div:first-child>.mw-lead{display:none}.mwp-kabuk .mw-head{justify-content:flex-end}' +
     '@media(max-width:900px){.mwp-rol{order:3;width:100%;justify-content:center}}' +
     '</style>';
   function css() { if (!document.getElementById("mwp-ortak-css")) document.head.insertAdjacentHTML("beforeend", CSS); }
@@ -92,6 +93,7 @@
     if (gql) MWP.gql = gql;
     aktifler = aktifler.filter(function (x) { return x.kap !== kap && document.contains(x.kap); });
     aktifler.push({ ad: ad, kap: kap });
+    if (ad !== "genel" && kap.classList) kap.classList.add("mwp-kabuk");
     if (!kap.childNodes.length || zorla) kap.innerHTML = '<div class="card mw-section mwp-yuk"><span class="mw-spin" role="status" aria-label="Yükleniyor"></span></div>';
     ozetGetir(MWP.gql, zorla).then(function (D) {
       try { s.ciz(kap, D, y); }

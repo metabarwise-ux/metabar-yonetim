@@ -63,7 +63,8 @@
     '.mwpo{display:flex;flex-direction:column;gap:20px}' +
     '.mwpo-ust{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:12px 20px}.mwpo-ust p{margin:0;max-width:640px}' +
     '.mwp-seg{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;background:#fff}.mwp-seg button{border:0;background:none;border-radius:999px;padding:7px 16px;font-weight:700;font-size:13.5px;cursor:pointer;color:var(--ink)}.mwp-seg button[aria-pressed=true]{background:var(--ink);color:#fff}' +
-    '.mwpo-k{grid-template-columns:repeat(4,minmax(0,1fr))}.mwpo-k .mw-kpi{padding:18px 20px;gap:6px}.mwpo-k .mw-kpi-v{font-size:28px}.mwpo-k .mw-kpi.is-on{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}' +
+    '.mwpo-k{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.mwpo-bl{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}.mwpo-mini{appearance:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:3px 10px;font:700 12px inherit;color:var(--brand-strong,#4a1275);cursor:pointer}.mwpo-km td,.mwpo-km th{padding:8px 6px}.mwpo-km td:first-child{min-width:0!important}'+
+    '.mwpo-k .mw-kpi{padding:18px 20px;gap:6px}.mwpo-k .mw-kpi-v{font-size:28px}.mwpo-k .mw-kpi.is-on{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}' +
     '.mwpo-g{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}' +
     '.mwpo-f{display:flex;flex-wrap:wrap;gap:8px;padding:16px 24px 12px}.mwpo-fb{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 13px;font-weight:700;font-size:12.5px;color:var(--brand-strong);cursor:pointer}.mwpo-fb[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}' +
     '.mwpo-t td.num,.mwpo-t th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.mwpo-t tr.is-sec td{background:#faf5ff}.mwpo .mw-table-wrap{margin:0}.mwpo-t th:first-child,.mwpo-t td:first-child{width:1%;min-width:0;padding-right:4px}.mwpo-t td:nth-child(2){min-width:140px}' +
@@ -100,6 +101,19 @@
       if (x.mod === 'nakit' || x.mod === 'ugc') odenen += x.od;
     });
     var nHazir = Object.keys(hazirK).length;
+    // v3.4 belge durumu (belge:<dönem>:<durum> → D.bl)
+    var BL = D.bl || {};
+    function belgeDurum(id) { var l = BL[id] || []; for (var i = 0; i < l.length; i++) if (l[i][0] === S.donem) return l[i][1]; return ''; }
+    var belgeBek = {}; TUM.forEach(function (x) { if (x.odenebilir && x.mod === 'nakit' && belgeDurum(x.id) !== 'geldi') belgeBek[x.id] = 1; });
+    var nBelge = Object.keys(belgeBek).length;
+    // v3.4 son 30 gün rol bazlı satış (D.gs)
+    var GS = D.gs || null, son30 = null;
+    if (GS) {
+      son30 = { diyetisyen: [0, 0, 0, 0], influencer: [0, 0, 0, 0], kurum: [0, 0, 0, 0] };
+      var simdi = Date.now();
+      Object.keys(GS).forEach(function (g) { var t = Date.parse(g + 'T12:00:00'); if (isNaN(t)) return; var gun = (simdi - t) / 864e5; var i = gun <= 30 ? 0 : gun <= 60 ? 2 : -1; if (i < 0) return;
+        ['diyetisyen', 'influencer', 'kurum'].forEach(function (r) { var v = GS[g][r] || [0, 0]; son30[r][i] += Number(v[0]) || 0; son30[r][i + 1] += Number(v[1]) || 0; }); });
+    }
 
     function kpi(t, v, s, on) { return '<div class="card mw-kpi' + (on ? ' is-on' : '') + '"><span class="eyebrow">' + esc(t) + '</span><div class="disp mw-kpi-v">' + esc(v) + '</div><div class="mw-kpi-s"><span>' + s + '</span></div></div>'; }
 
@@ -111,22 +125,32 @@
       kpi('İade süresinde', y.tl(iade), '14 gün dolunca hazır olur') +
       kpi('Onaylı ürün kredisi', y.tl(kredi), 'Ortağın hesabına kredi olarak yansır') +
       kpi('Ödenen', y.tl(odenen), 'Özette kayıtlı toplam · KDV hariç') +
+      kpi('Belge bekleyen', String(nBelge), nBelge ? 'ödemeye hazır nakit · ' + esc(donemAd(S.donem)) + ' belgesi gelmedi' : (D.bl ? 'Bu dönemin belgeleri tamam' : 'Belge kaydı henüz yok'), nBelge > 0) +
       '</div>';
 
+    var BELGE_AD = { geldi: ['success', 'Geldi'], eksik: ['critical', 'Eksik'], bekleniyor: ['warning', 'Bekleniyor'] };
+    function belgeHucre(x) {
+      if (x.mod !== 'nakit') return '<span class="muted">—</span>';
+      var b = belgeDurum(x.id), a = BELGE_AD[b] || ['neutral', 'Kayıt yok'];
+      return '<span class="mwpo-bl"><span class="pill pill-' + a[0] + '">' + a[1] + '</span>' +
+        (b !== 'geldi' ? '<button type="button" class="mwpo-mini" data-od-belge="' + esc(x.id) + '" data-durum="geldi">Geldi</button>' : '') +
+        (b !== 'eksik' ? '<button type="button" class="mwpo-mini" data-od-belge="' + esc(x.id) + '" data-durum="eksik">Eksik</button>' : '') + '</span>';
+    }
     var tablo;
     if (!gor.length) {
       tablo = '<div class="mwpo-bos"><b>' + (TUM.length ? 'Bu türde kalem yok' : 'Ödeme kalemi yok') + '</b>Ödenen siparişlerden doğan kazançlar 14 günlük iade süresiyle birlikte burada görünür.</div>';
     } else {
       var hazir = gor.filter(function (x) { return x.odenebilir; });
       var hepsi = hazir.length && hazir.every(function (x) { return S.secili[x.k]; });
-      tablo = '<div class="mw-table-wrap"><table class="mw-table mwpo-t"><thead><tr><th>' + (hazir.length ? '<input type="checkbox" data-od-tum' + (hepsi ? ' checked' : '') + ' aria-label="Ödemeye hazır tümünü seç">' : '') + '</th><th>Ortak</th><th class="mwpo-hm">Tür</th><th class="num">Tutar</th><th>Durum</th></tr></thead><tbody>' +
+      tablo = '<div class="mw-table-wrap"><table class="mw-table mwpo-t"><thead><tr><th>' + (hazir.length ? '<input type="checkbox" data-od-tum' + (hepsi ? ' checked' : '') + ' aria-label="Ödemeye hazır tümünü seç">' : '') + '</th><th>Ortak</th><th class="mwpo-hm">Tür</th><th class="num">Tutar</th><th>Durum</th><th class="mwpo-hm">Belge</th></tr></thead><tbody>' +
         gor.map(function (x) {
           var s = !!S.secili[x.k];
           return '<tr' + (s ? ' class="is-sec"' : '') + '><td>' + (x.odenebilir ? '<input type="checkbox" data-od-sec="' + esc(x.k) + '"' + (s ? ' checked' : '') + ' aria-label="' + esc(x.ad) + ' seç">' : '') + '</td>' +
             '<td><button type="button" class="mwpo-ad" data-od-kisi="' + esc(x.id) + '">' + esc(x.ad) + '<small>' + esc(x.tur) + '</small></button></td>' +
             '<td class="mwpo-hm">' + esc(x.tur) + '</td>' +
             '<td class="num"><b>' + tutar(x, y) + '</b></td>' +
-            '<td><span class="pill pill-' + x.durum[0] + '">' + esc(x.durum[1]) + '</span></td></tr>';
+            '<td><span class="pill pill-' + x.durum[0] + '">' + esc(x.durum[1]) + '</span></td>' +
+            '<td class="mwpo-hm">' + belgeHucre(x) + '</td></tr>';
         }).join('') + '</tbody></table></div>';
     }
 
@@ -149,6 +173,9 @@
       '<section class="card mw-section"><h2 class="mw-h2 disp">Ödeme günü</h2><p>Belgesi gelmiş ve 14 günlük iade süresi dolmuş nakit hakedişler ödenebilir; nakit hakediş serbest meslek makbuzu veya e-arşiv fatura karşılığında ödenir. UGC ücretleri içerik onayından sonra 30 gün içinde ödenir.</p><p>İşaretlediğiniz ödemeler İşlemler ekranında önizlenip uygulanır ve ortağın panelinde “Ödendi” olarak görünür. Belgesi gelmeyen ödemeyi yapmayın.</p></section>' +
       '<section class="card mw-section"><h2 class="mw-h2 disp">Muhasebe aktarımı</h2><p><b>Odoo CSV</b>, ödemeye hazır hakedişleri ' + esc(donemAd(S.donem)) + ' dönemi için tedarikçi faturası (gider) olarak indirir; seçim varsa yalnız seçilenleri. Odoo’da Muhasebe › Tedarikçiler › Faturalar › İçe aktar ile yükleyin; ortak adları Odoo’daki iş ortağı adlarıyla aynı olmalı.</p>' +
       '<button type="button" class="btn" data-od-mesaj' + (tekKisi ? '' : ' disabled') + '>Bilgi mesajını kopyala</button><p style="font-size:12px">' + (tekKisi ? 'Seçili ortağa gönderilecek ödeme bilgisi mesajı.' : 'Mesaj için tek bir ortak seçin.') + '</p></section>' +
+      (son30 ? '<section class="card mw-section"><h2 class="mw-h2 disp">Kampanya sonucu</h2><p style="font-size:12.5px">Son 30 gün, ortak kodlarıyla gelen satış (önceki 30 günle). Kampanya tarih aralıkları tema ayarlarında olduğundan uygulama bunları okuyamıyor; kampanya dönemine göre sonuç sitedeki yönetici panelinde.</p><table class="mw-table mwpo-km"><thead><tr><th>Rol</th><th class="num">Sipariş</th><th class="num">Ciro</th><th class="num">Değişim</th></tr></thead><tbody>' +
+        [['diyetisyen', 'Diyetisyen'], ['influencer', 'Influencer'], ['kurum', 'Hekim / Kurum']].map(function (r) { var v = son30[r[0]], d = v[3] ? Math.round((v[1] - v[3]) / v[3] * 100) : null;
+          return '<tr><td>' + r[1] + '</td><td class="num">' + v[0] + '</td><td class="num">' + y.tl(v[1]) + '</td><td class="num">' + (d == null ? (v[1] ? 'yeni' : '—') : '<span class="pill pill-' + (d >= 0 ? 'success' : 'critical') + '">' + (d >= 0 ? '+' : '') + d + '%</span>') + '</td></tr>'; }).join('') + '</tbody></table></section>' : '') +
       (D.uj ? '' : '<section class="card mw-section"><p>UGC iş ücretleri özete eklendiğinde bu listede ayrı satır olarak görünür.</p></section>') +
       '</aside></div></div>';
 
@@ -159,6 +186,7 @@
       var t = e.target; if (!t.closest) return;
       var d = t.closest('[data-od-donem]'); if (d) { S.donem = d.getAttribute('data-od-donem'); ciz(kap, D, y); return; }
       var m = t.closest('[data-od-mod]'); if (m) { S.mod = m.getAttribute('data-od-mod'); ciz(kap, D, y); return; }
+      var bb = t.closest('[data-od-belge]'); if (bb) { y.islemAc({ is: 'belge', id: bb.getAttribute('data-od-belge'), donem: S.donem, durum: bb.getAttribute('data-durum'), kaynak: 'Ödemeler' }); return; }
       var k = t.closest('[data-od-kisi]'); if (k) { var kid = k.getAttribute('data-od-kisi'); if (y.kisiAc) y.kisiAc(kid); return; }
       if (t.closest('[data-od-liste]')) { listeCsv(gor, sec, y); return; }
       if (t.closest('[data-od-odoo]')) { odooCsv(TUM, sec, y); return; }

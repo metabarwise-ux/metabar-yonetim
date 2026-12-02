@@ -8,23 +8,38 @@
 
   /* ---- Derin bağlantı: admin URL'sindeki sorgu parametrelerini uygulamanın #/islem rotasına taşı ---- */
   var ANAHTAR = ["islem", "is", "prog", "id", "ids", "kurum", "krol", "paket", "durum", "tarih", "kod", "ucret", "ay", "firma", "takip", "siparis", "no", "tur", "adet", "tutar", "kalem", "donem", "belge", "platform", "bitis", "kaynak", "donus"];
+  var BEKLEYEN = "mwy-islem-bekleyen";
   (function derinBag() {
     try {
-      var sp = new URLSearchParams(location.search);
-      if (!sp.get("islem") && !sp.get("is") && !sp.get("mwislem")) return;
-      var q = new URLSearchParams();
-      ANAHTAR.forEach(function (k) { var v = sp.get(k) || sp.get("mw" + k); if (v) q.set(k === "is" ? "islem" : k, v); });
-      if (q.get("islem") === "ugc") q.set("islem", "ugcis");
-      if (q.get("islem") === "ret") q.set("islem", "red");
-      if (sp.get("mwislem")) q.set("islem", sp.get("mwislem"));
-      var h = "#/islem?" + q.toString();
-      var imza = "mwy-islem-derin:" + h;
-      // Aynı oturumda aynı bağlantı yalnızca bir kez yönlendirilir; kullanıcı başka sayfaya geçince geri çekmeyiz.
-      if (sessionStorage.getItem(imza)) return;
-      sessionStorage.setItem(imza, "1");
-      if (location.hash.indexOf("#/islem") !== 0) location.hash = h;
+      var sp = new URLSearchParams(location.search), h = "";
+      if (sp.get("islem") || sp.get("is") || sp.get("mwislem")) {
+        var q = new URLSearchParams();
+        ANAHTAR.forEach(function (k) { var v = sp.get(k) || sp.get("mw" + k); if (v) q.set(k === "is" ? "islem" : k, v); });
+        if (q.get("islem") === "ugc") q.set("islem", "ugcis");
+        if (q.get("islem") === "ret") q.set("islem", "red");
+        if (sp.get("mwislem")) q.set("islem", sp.get("mwislem"));
+        h = "#/islem?" + q.toString();
+        // Bu bağlantı ekranda gösterildiyse (aynı oturumda) tekrar yönlendirme yok; kullanıcı başka sayfaya geçebilsin.
+        if (sessionStorage.getItem("mwy-islem-derin:" + h)) return;
+        // Yetkilendirme / yeniden yükleme araya girerse kaybolmasın: gösterilene kadar sakla.
+        sessionStorage.setItem(BEKLEYEN, JSON.stringify({ h: h, t: Date.now() }));
+      } else {
+        var b = JSON.parse(sessionStorage.getItem(BEKLEYEN) || "null");
+        if (!b || !b.h || Date.now() - b.t > 15 * 60 * 1000) { sessionStorage.removeItem(BEKLEYEN); return; }
+        h = b.h;
+      }
+      var git = function () { if (location.hash.indexOf("#/islem") !== 0 || location.hash !== h) location.hash = h; };
+      git();
+      // Uygulama ilk açılışta kendi rotasını yazarsa (ör. #/), kısa süre içinde bağlantıya geri dön.
+      var n = 0, tk = setInterval(function () { if (!sessionStorage.getItem(BEKLEYEN) || ++n > 40) return clearInterval(tk); if (location.hash.indexOf("#/islem") !== 0) git(); }, 150);
     } catch (e) {}
   })();
+  function derinTuket() {
+    try {
+      var b = JSON.parse(sessionStorage.getItem(BEKLEYEN) || "null");
+      if (b && b.h && location.hash === b.h) { sessionStorage.setItem("mwy-islem-derin:" + b.h, "1"); sessionStorage.removeItem(BEKLEYEN); }
+    } catch (e) {}
+  }
 
   var H = { diyetisyen: "diyetisyen", hekim: "hekim", influencer: "influencer", kurum: "klinik", ugc: "ugc" };
   var ISLEMLER = [
@@ -266,6 +281,7 @@
   var SORGU = "query($ids:[ID!]!){nodes(ids:$ids){... on Customer{id displayName email tags emailMarketingConsent{marketingState}}}}";
   var ARA = "query($q:String!){customers(first:5,query:$q){nodes{id displayName email tags emailMarketingConsent{marketingState}}}}";
 
+  function durumYazi(d) { return { ok: '<b class="mwis-d mwis-d-ok">Geçti</b>', uyari: '<b class="mwis-d mwis-d-uyari">Dikkat</b>', dur: '<b class="mwis-d mwis-d-dur">Durdu</b>', bilgi: '<b class="mwis-d mwis-d-bilgi">Bilgi</b>' }[d]; }
   function durumPill(d) { return { ok: '<span class="pill pill-success">Geçti</span>', uyari: '<span class="pill pill-warning">Dikkat</span>', dur: '<span class="pill pill-critical">Durdu</span>', bilgi: '<span class="pill pill-info">Bilgi</span>' }[d]; }
   function etiketler(l, cls, on) { return l.length ? '<div class="mwis-tags">' + l.map(function (x) { return '<span class="' + cls + '">' + (on || "") + esc(x) + "</span>"; }).join("") + "</div>" : '<p class="muted mwis-sm">Yok</p>'; }
   function sec(id, liste, v) { return '<select id="' + id + '">' + liste.map(function (a) { return '<option value="' + esc(a[0]) + '"' + (a[0] === v ? " selected" : "") + ">" + esc(a[1]) + "</option>"; }).join("") + "</select>"; }
@@ -279,7 +295,18 @@
     '.mwis-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.mwis-sm{font-size:12.5px}.mwis-src{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);font-weight:800}' +
     '.mwis-adim{margin:0;padding-left:18px;display:grid;gap:4px}.mwis-son{padding:12px 16px;border-radius:14px;background:var(--ok-soft);color:var(--ok);font-weight:700}.mwis-son.bad{background:var(--bad-soft);color:var(--bad)}' +
     '.mwis-ic{border:1px solid var(--line);border-radius:14px;padding:10px 14px;display:grid;gap:6px;margin:0}.mwis-ic legend{padding:0 6px}' +
-    '@media(max-width:820px){.mwis-g{grid-template-columns:1fr}}</style>';
+    '.mwis-kart{display:flex;flex-direction:column;gap:20px}.mwis-kisi .av{width:48px;height:48px;background:var(--accent);color:#fff;font-weight:700}.mwis-ad{font-size:17px}' +
+    '.mwis-g{gap:16px}.mwis-kut{border:1px solid var(--line);border-radius:16px;padding:16px}.mwis-kb{font-size:11.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}' +
+    '.mwis-kut-ek{border-color:#bfe3cf;background:#f4fbf7}.mwis-kut-ek .mwis-kb{color:var(--ok)}.mwis-kut-ka{border-color:#f1c9c4;background:#fdf6f5}.mwis-kut-ka .mwis-kb{color:var(--bad)}' +
+    '.mwis-tags span{padding:4px 10px;font-size:12.5px;background:var(--s2);color:var(--brand-strong)}' +
+    '.mwis-kon{border:0;background:var(--s2);padding:16px 18px}.mwis-k li{align-items:baseline}.mwis-d{flex:none;min-width:64px;font-weight:700}.mwis-d-ok{color:var(--ok)}.mwis-d-uyari,.mwis-d-bilgi{color:var(--warn)}.mwis-d-dur{color:var(--bad)}.mwis-k code{font-size:12.5px}' +
+    '.mwis-adimk{background:#fff}.mwis-adimk .mwis-adim{font-size:13.5px}' +
+    '.mwis-alt{display:flex;flex-wrap:wrap;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:18px}.mwis-sonra{flex:1 1 260px;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}.mwis-sonra .mwis-tags{display:contents}.mwis-uygula{min-height:46px;padding:0 26px}' +
+    '.mwis-banner{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px 20px;border-radius:18px;background:var(--ok-soft);color:var(--ok)}.mwis-banner b{flex:1 1 300px}.mwis-banner .btn{border-color:#bfe3cf}.mwis-banner.bad{background:var(--bad-soft);color:var(--bad)}.mwis-banner.bad .btn{border-color:#f1c9c4}' +
+    '.mwis-ozet{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;font-size:13.5px}.mwis-ozet .btn{margin-left:auto}' +
+    '.mwis-gec-h{padding:18px 24px 8px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}.mwis-gec-h h2{margin:0;flex:1;font-size:19px}.mwis-gec-h span{font-size:13px}' +
+    '.mwis-gt th{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}.mwis-snc{font-weight:700}.mwis-snc-ok{color:var(--ok)}.mwis-snc-uyari{color:var(--warn)}.mwis-snc-hata{color:var(--bad)}' +
+    '@media(max-width:820px){.mwis-g{grid-template-columns:1fr}.mwis-alt .btn{flex:1 1 auto}}</style>';
 
   function parametreler() {
     var q = {}, h = (location.hash || "").split("?")[1] || "";
@@ -335,14 +362,56 @@
     return a;
   }
 
+  var PROG_AD = { diyetisyen: "Diyetisyen", influencer: "Influencer", hekim: "Hekim", kurum: "Kurum", ugc: "UGC" };
+  function eylemBasligi(E) {
+    var pk = kodla(E.paket), p = PROG_AD[E.prog] || "";
+    switch (E.islem) {
+      case "onay": return p + " başvurusunu onayla";
+      case "red": return p + " başvurusunu reddet";
+      case "kuyruk": return p + " başvurusunu kuyruğa al";
+      case "paket": return "Paket " + pk + " durumunu güncelle";
+      case "kargo": return "Paket " + pk + " kargo takibini kaydet";
+      case "siparis": return "Paket " + pk + " için 0 TL sipariş hazırla";
+      case "materyal": return E.durum === "yeni" ? "Materyal talebini kaydet" : "Materyal talebini güncelle";
+      case "odeme": return kalemUgc(E) ? "UGC ödemesini kaydet" : "Hakediş ödemesini kaydet";
+      case "icerik": return "İçerik durumunu güncelle";
+      case "ugcis": return "UGC işi " + kodla(E.kod) + " aşamasını güncelle";
+      case "ugchak": return "UGC " + kodla(E.kod) + " kullanım hakkını güncelle";
+      case "kodac": return "Influencer kodunu aç";
+      case "ekip": return "Kuruma kişi ekle";
+      case "cikar": return "Ortaklığı sonlandır";
+      case "kisi": return "Kişi genel görünümü";
+    }
+    return ad(ISLEMLER, E.islem);
+  }
+  var KAYNAK_AD = { basvurular: "Başvurular", odemeler: "Ödemeler", gonderimler: "Gönderimler", sihirbaz: "İşlem sihirbazı", yapilacaklar: "Yapılacaklar" };
+  /* app.js başlığını (üst satır, h1, açıklama) seçili işleme göre günceller; Preact düğümleri korunur, yalnız metin değişir. */
+  function basligiGuncelle(kap, E) {
+    try {
+      var bas = kap.closest(".mw-main"), hd = bas && bas.querySelector(".mw-head");
+      if (!hd) return;
+      var ey = hd.querySelector(".eyebrow"), h1 = hd.querySelector(".mw-h1"), ld = hd.querySelector(".mw-lead");
+      var secili = !!(E.kaynak || (durum.kisiler && durum.kisiler.length));
+      var k = String(E.kaynak || ""), kAd = KAYNAK_AD[k.toLowerCase()] || k;
+      // Preact'in tuttuğu metin düğümünün değeri değiştirilir; sayfa değişince Preact kendi metnini geri yazar.
+      var yaz1 = function (el, t) { if (!el) return; if (el.childNodes.length === 1 && el.firstChild.nodeType === 3) el.firstChild.nodeValue = t; else el.textContent = t; };
+      yaz1(ey, E.kaynak ? "Sitedeki yönetici panelinden geldi · " + kAd : "Yönetim");
+      yaz1(h1, secili ? eylemBasligi(E) : "İşlemler");
+      yaz1(ld, secili ? "Uygula'ya basmadan hiçbir şey değişmez. Etiketler doğrudan müşteri kaydına yazılır; kopyalayıp yapıştırmanız gerekmez." : "Etiket işlemlerini önizleyin, ön kontrolleri görün ve tek tıkla uygulayın.");
+    } catch (e) {}
+  }
+
   function gecmisCiz() {
     var g = (oku(GECMIS) || []).filter(function (x) { return Date.now() - x.t < 7 * 864e5; });
     var sat = g.slice(0, 40).map(function (x) {
-      var z = new Date(x.t), gun = new Date().toDateString() === z.toDateString() ? "Bugün" : z.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
-      return "<tr><td>" + gun + " " + z.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + "</td><td>" + esc(x.kisi) + "</td><td>" + esc(x.islem) + "</td><td>" + esc(x.yapan) + '</td><td><span class="pill ' + (x.ok ? "pill-success" : "pill-critical") + '">' + esc(x.sonuc) + "</span></td></tr>";
+      var z = new Date(x.t), d0 = new Date(); d0.setHours(0, 0, 0, 0);
+      var fark = Math.round((new Date(z.getFullYear(), z.getMonth(), z.getDate()) - d0) / 864e5);
+      var gun = fark === 0 ? "Bugün" : fark === -1 ? "Dün" : z.toLocaleDateString("tr-TR", { day: "numeric", month: "short" });
+      var ton = x.ok ? "ok" : x.uyari ? "uyari" : "hata";
+      return "<tr><td>" + gun + " " + z.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) + "</td><td>" + esc(x.kisi) + "</td><td>" + esc(x.islem) + "</td><td>" + esc(x.yapan) + '</td><td class="mwis-snc mwis-snc-' + ton + '">' + esc(x.sonuc) + "</td></tr>";
     }).join("");
-    return '<section class="card mw-section mw-p0"><h2 class="mw-h2 disp">İşlem geçmişi</h2><p class="muted" style="margin:6px 24px 0">Son 7 gün · ' + g.length + ' işlem · bu tarayıcıda tutulur</p>' +
-      (sat ? '<div class="mw-table-wrap" style="margin-top:12px"><table class="mw-table"><thead><tr><th>Zaman</th><th>Kişi</th><th>İşlem</th><th>Yapan</th><th>Sonuç</th></tr></thead><tbody>' + sat + "</tbody></table></div>" : '<p class="muted" style="padding:16px 24px 20px;margin:0">Henüz işlem yok.</p>') + "</section>";
+    return '<section class="card mw-section mw-p0 mwis-gec"><div class="mwis-gec-h"><h2 class="mw-h2 disp">İşlem geçmişi</h2><span class="muted" title="Geçmiş bu tarayıcıda tutulur; başka cihazda görünmez.">Son 7 gün · ' + g.length + " işlem</span></div>" +
+      (sat ? '<div class="mw-table-wrap"><table class="mw-table mwis-gt"><thead><tr><th>Zaman</th><th>Kişi</th><th>İşlem</th><th>Yapan</th><th>Sonuç</th></tr></thead><tbody>' + sat + "</tbody></table></div>" : '<p class="muted" style="padding:4px 24px 20px;margin:0">Henüz işlem yok. Geçmiş bu tarayıcıda tutulur.</p>') + "</section>";
   }
 
   function formCiz(E) {
@@ -360,7 +429,24 @@
     if (E.islem === "icerik") f += alan("mwis-durum", "Yeni durum", sec("mwis-durum", IC_DURUM, E.durum)) + alan("mwis-platform", "Platform", sec("mwis-platform", [["", "Etiketteki gibi"]].concat(PLATFORM), E.platform)) + alan("mwis-no", "İçerik no", '<input id="mwis-no" value="' + esc(E.no) + '" placeholder="I…" autocomplete="off">', "listede yoksa");
     if (E.islem === "ugchak") f += alan("mwis-kod", "UGC iş kodu", '<input id="mwis-kod" value="' + esc(E.kod) + '" autocomplete="off">') + alan("mwis-bitis", "Yeni bitiş", '<input type="date" id="mwis-bitis" value="' + esc(E.bitis) + '">', "boşsa mevcut bitiş + ay") + alan("mwis-ay", "Uzatma (ay)", '<input type="number" min="1" id="mwis-ay" value="' + esc(E.ay) + '">');
     f += alan("mwis-ids", "Kişiler", '<input id="mwis-ids" value="' + esc(E.ids.join(", ")) + '" placeholder="Müşteri no veya e-posta, virgülle">', "birden çok olabilir");
-    return '<section class="card mw-section"><div class="mwis-form">' + f + '</div><div class="mwis-bar"><button type="button" class="btn btn-secondary" data-mwis="onizle">Önizle</button><span class="muted mwis-sm">Önizleme hiçbir şeyi değiştirmez.</span></div></section>';
+    if (!formAcikMi(E)) return '<div class="mwis-ozet"><span class="muted">İşlem: <b>' + esc(islemAdi(E)) + "</b>" + (E.ids.length ? " · " + E.ids.length + " kişi" : "") + '</span><button type="button" class="btn btn-tertiary" data-mwis="form">İşlemi veya kişileri değiştir</button></div>';
+    return '<section class="card mw-section"><div class="mwis-form">' + f + '</div><div class="mwis-bar"><button type="button" class="btn btn-secondary" data-mwis="onizle">Önizle</button><span class="muted mwis-sm">Önizleme hiçbir şeyi değiştirmez.</span>' + (E.kaynak && durum.formAcik ? '<button type="button" class="btn btn-tertiary" data-mwis="formkapat" style="margin-left:auto">Formu gizle</button>' : "") + "</div></section>";
+  }
+
+  /* Bağlantıyla gelen ve ek bilgi istemeyen işlemlerde form gizlenir (tasarım: doğrudan kişi kartı). */
+  function ekBilgiGerekli(E) {
+    if (E.islem === "kargo") return !E.takip && !E.siparis;
+    if (E.islem === "ekip") return !E.kurum;
+    if (E.islem === "materyal") return E.durum === "yeni" && !E.tur;
+    if (E.islem === "ugcis" || E.islem === "ugchak") return !E.kod;
+    if (E.islem === "paket" || E.islem === "siparis") return !E.paket;
+    return false;
+  }
+  function formAcikMi(E) {
+    if (durum.formAcik != null) return durum.formAcik;
+    if (!E.kaynak || !E.ids.length || ekBilgiGerekli(E)) return true;
+    if (!durum.kisiler) return false;
+    return durum.kisiler.some(function (k) { return k.yok; });
   }
 
   function kisiKart(E, k, kur) {
@@ -369,13 +455,23 @@
     var ef = etkin(kur, k.tags, k), sonra = ef.sonra, ekl = ef.ekl, kal = ef.kal;
     var ilk = String(k.displayName || k.email || "?").trim().split(/\s+/).map(function (x) { return x.charAt(0); }).slice(0, 2).join("").toLocaleUpperCase("tr-TR");
     var s = durum.sonuc && durum.sonuc[k.id];
-    return '<section class="card mw-section" data-kisi="' + esc(k.id) + '"><div class="mwis-kisi"><span class="av">' + esc(ilk) + '</span><div style="flex:1;min-width:0"><b>' + esc(k.displayName || k.email) + '</b><div class="muted mwis-sm">Müşteri #' + esc(sayi(k.id)) + " · " + esc(k.email || "e-posta yok") + '</div></div><a class="btn btn-tertiary" href="shopify:admin/customers/' + esc(sayi(k.id)) + '" target="_top">Müşteri kaydını aç</a>' + (dur ? '<span class="pill pill-critical">Ön kontrolde durdu</span>' : "") + "</div>" +
+    var tek = durum.kisiler && durum.kisiler.length === 1 && !kur.yalnizGorunum && !kur.yalnizTaslak;
+    var adim = tek && (kur.adim.length || kur.not) ? '<div class="mwis-kut mwis-adimk"><div class="mwis-kb">Sonraki adımlar</div>' + (kur.adim.length ? '<ol class="mwis-adim">' + kur.adim.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ol>" : "") + (kur.not ? '<p class="muted" style="margin:6px 0 0">' + kur.not + "</p>" : "") + "</div>" : "";
+    var alt = "";
+    if (!kur.yalnizGorunum) {
+      alt = '<div class="mwis-alt"><div class="mwis-sonra"><span>İşlemden sonra:</span> ' + etiketler(sonra, "") + "</div>";
+      if (tek) {
+        var uy = !dur && !(s && s.ok);
+        alt += '<button type="button" class="btn btn-secondary" data-mwis="vazgec">Vazgeç</button><button type="button" class="btn btn-primary mwis-uygula" data-mwis="uygula"' + (uy && !durum.calisiyor ? "" : " disabled") + ">" + (durum.calisiyor ? "Uygulanıyor…" : "Uygula") + "</button>";
+      }
+      alt += "</div>";
+    }
+    return '<section class="card mw-section mwis-kart" data-kisi="' + esc(k.id) + '"><div class="mwis-kisi"><span class="av">' + esc(ilk) + '</span><div style="flex:1 1 220px;min-width:0"><b class="mwis-ad">' + esc(k.displayName || k.email) + '</b><div class="muted mwis-sm">Müşteri #' + esc(sayi(k.id)) + " · " + esc(k.email || "e-posta yok") + '</div></div><a class="btn btn-secondary" href="shopify:admin/customers/' + esc(sayi(k.id)) + '" target="_top">Müşteri kaydını aç</a>' + (dur ? '<span class="pill pill-critical">Ön kontrolde durdu</span>' : "") + "</div>" +
       (kur.yalnizGorunum ? kisiGorunum(k) :
-      '<div class="mwis-g"><div><h4>Şu anki etiketler</h4>' + etiketler(k.tags || [], "") + "</div><div><h4>Eklenecek · " + ekl.length + "</h4>" + etiketler(ekl, "ek", "+ ") + "</div><div><h4>Kaldırılacak · " + kal.length + "</h4>" + etiketler(kal, "ka") + "</div></div>" +
-      '<div><h4 class="eyebrow" style="margin:0 0 8px">Ön kontroller</h4><ul class="mwis-k">' + K.map(function (x) { return "<li>" + durumPill(x.d) + "<span>" + x.m + "</span></li>"; }).join("") + "</ul></div>") +
-      kisiEk(E, k) +
-      (kur.yalnizGorunum ? "" : '<div class="mwis-sm"><b>İşlemden sonra:</b> ' + etiketler(sonra, "") + "</div>") +
-      (s ? '<div class="mwis-son' + (s.ok ? "" : " bad") + '">' + esc(s.m) + (s.link ? ' · <a href="' + esc(s.link) + '" target="_top">Taslağı Shopify\'da aç</a>' : "") + "</div>" : "") + "</section>";
+      '<div class="mwis-g"><div class="mwis-kut"><div class="mwis-kb">Şu anki etiketler</div>' + etiketler(k.tags || [], "") + '</div><div class="mwis-kut mwis-kut-ek"><div class="mwis-kb">Eklenecek · ' + ekl.length + "</div>" + etiketler(ekl, "ek", "+ ") + '</div><div class="mwis-kut mwis-kut-ka"><div class="mwis-kb">Kaldırılacak · ' + kal.length + "</div>" + etiketler(kal, "ka") + "</div></div>" +
+      '<div class="mwis-kut mwis-kon"><div class="mwis-kb">Ön kontroller</div><ul class="mwis-k">' + K.map(function (x) { return "<li>" + durumYazi(x.d) + "<span>" + x.m + "</span></li>"; }).join("") + "</ul></div>") +
+      kisiEk(E, k) + adim + alt +
+      (s && !tek ? '<div class="mwis-son' + (s.ok ? "" : " bad") + '">' + esc(s.m) + (s.link ? ' · <a href="' + esc(s.link) + '" target="_top">Taslağı Shopify\'da aç</a>' : "") + "</div>" : "") + "</section>";
   }
 
   /* Kişiye özel giriş alanları: ödeme tutarı, içerik seçimi */
@@ -424,8 +520,7 @@
   function ciz(kap, gql) {
     var E = durum.E, kur = kurallar(E);
     var h = CSS;
-    if (E.kaynak) h += '<div class="mwis-src">Sitedeki yönetici panelinden geldi · ' + esc(E.kaynak) + "</div>";
-    h += '<section class="card mw-section"><h2 class="mw-h2 disp" style="font-size:24px">' + esc(islemAdi(E)) + '</h2><p class="muted" style="margin:0">Uygula\'ya basmadan hiçbir şey değişmez. Etiketler doğrudan müşteri kaydına yazılır; kopyalayıp yapıştırmanız gerekmez.</p></section>';
+    basligiGuncelle(kap, E);
     h += formCiz(E);
     if (E.toplamNot && E.islem === "odeme") h += '<div class="mw-banner mw-banner-info"><span class="mw-banner-ic">i</span><div>' + esc(E.toplamNot) + "</div></div>";
     if (durum.hata) h += '<div class="mw-banner mw-banner-critical"><span class="mw-banner-ic">!</span><div>' + esc(durum.hata) + "</div></div>";
@@ -437,16 +532,23 @@
         if (!k.yok && !kontroller(E, k, kur).some(function (x) { return x.d === "dur"; }) && !(durum.sonuc && durum.sonuc[k.id] && durum.sonuc[k.id].ok)) uygun.push(k);
       });
       if (kur.yalnizTaslak) h += taslakBolum(E);
-      if (kur.adim.length || kur.not) h += '<section class="card mw-section"><h2 class="mw-h2 disp">Sonraki adımlar</h2><ol class="mwis-adim">' + kur.adim.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ol>" + (kur.not ? '<p class="muted" style="margin:0">' + kur.not + "</p>" : "") + "</section>";
       var don = E.donus || SITE + "/pages/uzman-paneli";
+      var tek = durum.kisiler.length === 1 && !durum.kisiler[0].yok && !kur.yalnizGorunum && !kur.yalnizTaslak;
+      if (tek) {
+        var s1 = durum.sonuc && durum.sonuc[durum.kisiler[0].id];
+        if (s1) h += '<section class="mwis-banner' + (s1.ok ? "" : " bad") + '"><b>' + esc(s1.m) + '</b><a class="btn btn-secondary" href="' + esc(don) + '" target="_blank" rel="noopener">Yönetici paneline dön</a></section>';
+      } else {
+      if (kur.adim.length || kur.not) h += '<section class="card mw-section"><h2 class="mw-h2 disp">Sonraki adımlar</h2><ol class="mwis-adim">' + kur.adim.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ol>" + (kur.not ? '<p class="muted" style="margin:0">' + kur.not + "</p>" : "") + "</section>";
       h += '<section class="card mw-section"><div class="mwis-bar"><button type="button" class="btn btn-secondary" data-mwis="vazgec">Vazgeç</button>' +
         (kur.yalnizGorunum ? "" : kur.yalnizTaslak ? '<button type="button" class="btn btn-primary" data-mwis="taslak"' + (uygun.length && Object.keys(E.varyant).length && !durum.calisiyor ? "" : " disabled") + ">" + (durum.calisiyor ? "Hazırlanıyor…" : "Taslak sipariş hazırla" + (durum.kisiler.length > 1 ? " · " + uygun.length + " kişi" : "")) + "</button>" :
         '<button type="button" class="btn btn-primary" data-mwis="uygula"' + (uygun.length && !durum.calisiyor ? "" : " disabled") + ">" + (durum.calisiyor ? "Uygulanıyor…" : "Uygula" + (durum.kisiler.length > 1 ? " · " + uygun.length + " kişi" : "")) + "</button>") +
         (!kur.yalnizGorunum && durum.kisiler.length > uygun.length && !durum.uygulandi ? '<span class="muted mwis-sm">' + (durum.kisiler.length - uygun.length) + " kişi ön kontrolden geçmediği için atlanır.</span>" : "") +
         '<a class="btn btn-tertiary" href="' + esc(don) + '" target="_blank" rel="noopener" style="margin-left:auto">Yönetici paneline dön</a></div></section>';
+      }
     }
     h += gecmisCiz();
     kap.innerHTML = h;
+    if (durum.kisiler) derinTuket();
     durum.uygun = uygun;
   }
 
@@ -500,6 +602,11 @@
       durum.sonuc[k.id] = { ok: ok, m: mesaj };
       g.unshift({ t: Date.now(), kisi: k.displayName || k.email, islem: islemAdi(E), yapan: kim, sonuc: ok ? "Uygulandı" : "Hata", ok: ok });
     }
+    (durum.kisiler || []).forEach(function (k) {
+      if (k.yok || durum.uygun.indexOf(k) > -1) return;
+      var d1 = kontroller(E, k, kur).filter(function (x) { return x.d === "dur"; })[0];
+      if (d1) g.unshift({ t: Date.now(), kisi: k.displayName || k.email, islem: islemAdi(E), yapan: kim, sonuc: "Ön kontrolde durdu: " + String(d1.m).replace(/<[^>]+>/g, ""), ok: false, uyari: true });
+    });
     yaz(GECMIS, g.slice(0, 200));
     // Son durumu kayıttan yeniden oku (Flow'un eklediği etiketler de görünsün diye).
     try { var yeni = await kisileriGetir(E, gql); yeni.forEach(function (n) { durum.kisiler.forEach(function (k, j) { if (k.id === n.id) durum.kisiler[j] = n; }); }); } catch (e) {}
@@ -560,6 +667,8 @@
         if (a === "uygula") uygula(kap, gql);
         if (a === "taslak") taslak(kap, gql);
         if (a === "ara") urunAra(kap, gql);
+        if (a === "form") { durum.formAcik = true; ciz(kap, gql); return; }
+        if (a === "formkapat") { durum.formAcik = false; ciz(kap, gql); return; }
         if (a === "vazgec") { durum.kisiler = null; durum.sonuc = null; durum.E.ids = []; ciz(kap, gql); }
       });
     } else {

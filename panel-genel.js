@@ -9,6 +9,20 @@
   function onayAd(p) { return { kurum: "Kurum aç", klinik: "Kurum aç", influencer: "Deneme ile onayla" }[p] || "Onayla"; }
   function oku() { try { return JSON.parse(localStorage.getItem(LS) || "{}") || {}; } catch (e) { return {}; } }
   function yaz(o) { try { localStorage.setItem(LS, JSON.stringify(o)); } catch (e) {} }
+  // Havale/EFT ile ödeme bekleyen siparişler (Ödeme bekleyenler sayfasıyla aynı sorgu ve süzgeç; salt okuma).
+  var SIP = null, SIP_T = 0, SIP_YUK = false;
+  var SIP_Q = '{ orders(first: 100, query: "financial_status:pending", sortKey: CREATED_AT, reverse: true) { nodes { id name createdAt cancelledAt tags purchasingEntity { __typename } customer { id displayName } shippingAddress { firstName } totalPriceSet { shopMoney { amount } } } } }';
+  function siparisCek(y, kap) {
+    if (SIP_YUK || !y || typeof y.gql !== "function" || (SIP && Date.now() - SIP_T < 3e5)) return;
+    SIP_YUK = true;
+    Promise.resolve().then(function () { return y.gql(SIP_Q); }).then(function (r) {
+      var n = (r && r.orders && r.orders.nodes) || [];
+      SIP = n.filter(function (o) { return o && !o.cancelledAt && !(o.purchasingEntity && o.purchasingEntity.__typename === "PurchasingCompany") && !(o.tags || []).some(function (t) { return String(t).toLowerCase() === "b2b"; }); });
+    }, function () { SIP = SIP || []; }).then(function () {
+      SIP_T = Date.now(); SIP_YUK = false;
+      if (SIP && SIP.length && kap && document.body.contains(kap)) { try { MWP.ciz("genel", kap); } catch (e) {} }
+    });
+  }
 
   function isler(D, y) {
     var L = [], ROWS = {};
@@ -79,6 +93,13 @@
       if ((u[3] === "onaylandi" || u[3] === "odendi") && kg != null && kg >= 0 && kg <= 14) L.push({ k: "ujl-" + u[0] + "-" + u[2] + "-" + u[6], tur: "UGC", g: "ugc", rol: String(u[2]) + " hak", ad: (u[1] || "") + " · " + u[2], alt: "Kullanım hakkı " + (kg === 0 ? "bugün" : kg + " gün içinde") + " bitiyor", gun: null, id: String(u[0]), acil: kg <= 7,
         ana: ["Süreyi uzat", { is: "ugchak", id: u[0], kod: u[2] }] });
     });
+    (SIP || []).forEach(function (o) {
+      var g = o.createdAt ? Math.max(0, Math.floor((Date.now() - new Date(o.createdAt).getTime()) / 864e5)) : null;
+      var tut = Number(o.totalPriceSet && o.totalPriceSet.shopMoney && o.totalPriceSet.shopMoney.amount) || 0;
+      var kim = (o.customer && o.customer.displayName) || (o.shippingAddress && o.shippingAddress.firstName) || "Müşteri";
+      L.push({ k: "sip-" + String(o.id).replace(/\D/g, ""), tur: "Ödeme bekleyen sipariş", g: "tum", rol: "Havale / EFT", ad: kim + " · " + (o.name || ""), alt: y.tl(tut) + " · " + (g ? g + " gündür ödeme bekliyor" : "bugün geldi") + " · ödeme gelmeden kargoya verilmemeli", gun: g, id: "", git: "odeme", acil: g != null && g >= 3,
+        ana: ["Ödeme bekleyenler", { git: "odeme" }] });
+    });
     (D.uy || []).forEach(function (u) {
       L.push({ k: "uy-" + u[0] + "-" + u[3], tur: "Uyarı", g: "tum", rol: "", ad: (u[1] || "") + " · " + (u[2] || ""), alt: u[4] || "", gun: null, id: u[0], acil: true, ana: ["İncele", { kisi: u[0] }] });
     });
@@ -147,7 +168,7 @@
     gor.forEach(function (x, i) {
       var d = !!done[x.k];
       yl += '<div class="mwpg-r' + (x.acil && !d ? " is-acil" : "") + (d ? " is-done" : "") + '">' + yas(x, d) +
-        '<div class="mwpg-m"><small>' + y.esc(x.tur.toLocaleUpperCase("tr-TR")) + (x.rol ? " · " + y.esc(String(x.rol).toLocaleUpperCase("tr-TR")) : "") + '</small><b><button type="button" data-mwpg-kisi="' + y.esc(x.id) + '">' + y.esc(x.ad) + "</button></b><span>" + y.esc(x.alt) + "</span></div>" +
+        '<div class="mwpg-m"><small>' + y.esc(x.tur.toLocaleUpperCase("tr-TR")) + (x.rol ? " · " + y.esc(String(x.rol).toLocaleUpperCase("tr-TR")) : "") + '</small><b><button type="button" ' + (x.git ? 'data-mwpg-git="' + y.esc(x.git) + '"' : 'data-mwpg-kisi="' + y.esc(x.id) + '"') + '>' + y.esc(x.ad) + "</button></b><span>" + y.esc(x.alt) + "</span></div>" +
         '<div class="mwpg-b">' + (d ? '<button type="button" class="btn" data-mwpg-geri="' + y.esc(x.k) + '">Geri al</button>' :
           (x.ikinci ? dugme(x.ikinci, "", y, i + ":2") : "") + (x.ana ? dugme(x.ana, "btn-acc", y, i + ":1") : "") + '<button type="button" class="btn mwpg-ok" data-mwpg-ok="' + y.esc(x.k) + '" aria-label="Yapıldı olarak işaretle" title="Yapıldı">✓</button>') + "</div></div>";
     });
@@ -172,6 +193,7 @@
     h += '<div class="mwpg-g">' + yl + '<aside class="mwpg-side">' + yan + "</aside></div>";
     h += '<div class="mwpg-ayr"><hr><span>Satış ve sipariş özeti</span><hr></div></div>';
     kap.innerHTML = h;
+    siparisCek(y, kap);
     if (!kap.__mwpg) {
       kap.__mwpg = true;
       kap.addEventListener("click", function (e) {

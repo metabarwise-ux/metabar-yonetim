@@ -52,6 +52,8 @@
     ['uj', 'gn', 'ic', 'mt'].forEach(function (f) { (D[f] || []).forEach(function (r) { if (!r || r[0] == null || r[0] === '') return; var k = kisi(r[0]); k[f].push(r); k.ad = k.ad || r[1]; adEkle(r[1], k.id); }); });
     // Aynı e-postayla başvurmuş mevcut ortak: başvuruyu ortağın kartında da göster.
     Object.keys(K).forEach(function (id) { var k = K[id]; if (k.d || !k.ba.length) return; var em = norm(k.email); if (!em) return; Object.keys(K).forEach(function (j) { if (j !== id && K[j].d && norm(K[j].email) === em) K[j].ba = K[j].ba.concat(k.ba.filter(function (b) { return K[j].ba.indexOf(b) < 0; })); }); });
+    // Müşteri kaydında ad yoksa: e-posta, o da yoksa uzman kodu gösterilir ("İsimsiz" yerine).
+    Object.keys(K).forEach(function (id) { var k = K[id]; if (String(k.ad || '').trim()) return; k.adYok = true; k.ad = k.email || (k.d && k.d[3]) || ''; });
     DIZ = { K: K, kisi: kisi, ADLAR: ADLAR, yeni: ['uj', 'gn', 'ic', 'mt'].some(function (f) { return Array.isArray(D[f]); }) };
     DIZ_D = D;
     return DIZ;

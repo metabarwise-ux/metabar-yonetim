@@ -61,7 +61,7 @@
 
   var CSS = '<style id="mwp-odemeler-css">' +
     '.mwpo{display:flex;flex-direction:column;gap:20px}' +
-    '.mwpo-ust{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 20px}.mwpo-ust p{margin:0;max-width:640px}' +
+    '.mwpo-ust{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:12px 20px}.mwpo-ust p{margin:0;max-width:640px}' +
     '.mwp-seg{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:999px;background:#fff}.mwp-seg button{border:0;background:none;border-radius:999px;padding:7px 16px;font-weight:700;font-size:13.5px;cursor:pointer;color:var(--ink)}.mwp-seg button[aria-pressed=true]{background:var(--ink);color:#fff}' +
     '.mwpo-k{grid-template-columns:repeat(4,minmax(0,1fr))}.mwpo-k .mw-kpi{padding:18px 20px;gap:6px}.mwpo-k .mw-kpi-v{font-size:28px}.mwpo-k .mw-kpi.is-on{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}' +
     '.mwpo-g{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;align-items:start}' +
@@ -104,7 +104,7 @@
     function kpi(t, v, s, on) { return '<div class="card mw-kpi' + (on ? ' is-on' : '') + '"><span class="eyebrow">' + esc(t) + '</span><div class="disp mw-kpi-v">' + esc(v) + '</div><div class="mw-kpi-s"><span>' + s + '</span></div></div>'; }
 
     var h = '<div class="mwpo">' +
-      '<div class="mwpo-ust"><p class="muted">Hakediş ve UGC ücretleri tek listede. İade süresi dolan tutarları seçip ödendi işaretleyin; dönem, muhasebe aktarımında ve ödeme kaydında kullanılır.</p>' +
+      '<div class="mwpo-ust">' +
       '<div class="mwp-seg" role="group" aria-label="Ödeme dönemi">' + DON.map(function (d) { return '<button type="button" data-od-donem="' + d.k + '" aria-pressed="' + (S.donem === d.k) + '" title="' + esc(d.uzun) + '">' + esc(d.ad) + '</button>'; }).join('') + '</div></div>' +
       '<div class="mw-kpis mwpo-k">' +
       kpi('Ödemeye hazır', y.tl(hazirT), nHazir ? nHazir + ' ortak · onaylı, henüz ödenmemiş' : 'Ödemeye hazır tutar yok', hazirT > 0) +

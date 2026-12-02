@@ -112,9 +112,11 @@
       (d && d[3] ? '<span class="pill" style="background:var(--ink);color:#fff">' + e(d[3]) + '</span>' : '') + (durum ? '<span class="pill pill-success">' + e(durum) + '</span>' : '') + '</div></div>' +
       '<div class="mwp-k-act"><a class="btn" href="' + e(y.musteri(k.id)) + '" target="_top">Shopify\'da aç</a>' +
       '<button type="button" class="btn" data-mwpk-islem="kisi">İşlemler</button>' +
+      (d ? '<button type="button" class="btn" data-mwpk-onizle aria-expanded="false" aria-controls="' + (cekmece ? 'mwp-k-on' : 'mwp-k-on2') + '">Panelini önizle</button>' : '') +
       '<span data-mwpk-wa></span>' +
       (k.email ? '<a class="btn" href="mailto:' + e(k.email) + '">E-posta</a>' : '') + '</div>' +
-      (cekmece ? '<button type="button" class="btn btn-icon mwp-k-x" data-mwpk-kapat aria-label="Kişi kartını kapat">✕</button>' : '') + '</div>';
+      (cekmece ? '<button type="button" class="btn btn-icon mwp-k-x" data-mwpk-kapat aria-label="Kişi kartını kapat">✕</button>' : '') + '</div>' +
+      (d ? '<section class="mwp-k-on" id="' + (cekmece ? 'mwp-k-on' : 'mwp-k-on2') + '" data-mwpk-on hidden aria-label="Ortak panelinin önizlemesi"></section>' : '');
 
     if (d) {
       var nakit = d[5] === 'nakit', od = Number(d[23]) || 0, ona = Number(d[13]) || 0;
@@ -170,6 +172,42 @@
   }
 
   // Kart çizildikten sonra: etiket/not/telefon (salt okunur) ve olay dinleyicileri.
+  /* ---------- Panelini önizle (yalnızca okuma: müşteri uzman.kod + uzman.ozet metafield'ları) ---------- */
+  var ONZ = {};
+  function onizleAl(y, id) {
+    if (ONZ[id]) return ONZ[id];
+    if (!y.gql) return Promise.resolve(null);
+    ONZ[id] = Promise.resolve().then(function () {
+      return y.gql('query($id: ID!) { customer(id: $id) { kod: metafield(namespace: "uzman", key: "kod") { value } ozet: metafield(namespace: "uzman", key: "ozet") { value } } }', { id: 'gid://shopify/Customer/' + id });
+    }).then(function (r) {
+      var c = r && (r.customer || (r.data && r.data.customer)); if (!c) return null;
+      var oz = null; try { oz = c.ozet && c.ozet.value ? JSON.parse(c.ozet.value) : null; } catch (x) { oz = null; }
+      return { kod: c.kod && c.kod.value ? String(c.kod.value).trim().toUpperCase() : '', oz: oz && typeof oz === 'object' ? oz : null };
+    }).catch(function () { ONZ[id] = null; return null; });
+    return ONZ[id];
+  }
+  function onizleHtml(k, x, y) {
+    var e = y.esc, tl = y.tl, d = k.d || [];
+    if (!x) return '<p class="mwp-k-not">Panel verisi okunamadı (Shopify bağlantısı yok ya da yetki yetersiz). Ortağın panelini Shopify\'daki müşteri kaydından kontrol edebilirsiniz.</p>';
+    var oz = x.oz || {}, yeni = Number(oz.v) >= 2;
+    var oran = yeni && typeof oz.oran === 'number' ? oz.oran : Number(d[9]) || 0;
+    var sev = yeni && oz.seviye ? String(oz.seviye) : '';
+    var S = (Array.isArray(oz.siparisler) ? oz.siparisler : []).map(function (a) { return { no: a.no, t: tarih(a.t), tu: Number(a.tu) || 0, kz: Number(a.kz) || 0, d: a.d || 'b' }; }).sort(function (a, b) { return (b.t || 0) - (a.t || 0); });
+    var bek = 0, ona = 0, ode = 0;
+    S.forEach(function (s) { if (s.d === 'i') return; if (s.d === 'p') ode += s.kz; else if (s.d === 'o') ona += s.kz; else bek += s.kz; });
+    var DS = { b: ['warning', 'Bekliyor'], o: ['info', 'Onaylı'], p: ['success', 'Ödendi'], i: ['critical', 'İade/iptal'] };
+    var kp = [['Kod', x.kod || (d[3] || '—')], ['Seviye', sev || '—'], ['Oran', oran ? '%' + oran : '—'], ['Bekleyen', tl(bek)], ['Onaylı', tl(ona)], ['Ödenen', tl(ode)]];
+    var h = '<div class="mwp-k-sh"><h3 class="disp">Ortağın gördüğü panel</h3><span class="pill pill-neutral">Yalnızca okuma</span></div>' +
+      '<div class="mwp-k-ok">' + kp.map(function (q) { return '<div><span class="eyebrow">' + e(q[0]) + '</span><b class="disp">' + e(q[1]) + '</b></div>'; }).join('') + '</div>';
+    if (S.length) {
+      h += '<div class="mw-table-wrap" style="margin-top:12px"><table class="mw-table"><thead><tr><th scope="col">Tarih</th><th scope="col">Sipariş</th><th scope="col">Tutar</th><th scope="col">Kazanç</th><th scope="col">Durum</th></tr></thead><tbody>' +
+        S.slice(0, 8).map(function (s) { var z = DS[s.d] || DS.b; return '<tr><td>' + e(kisa(s.t)) + '</td><td>' + e(s.no || '—') + '</td><td>' + e(tl(s.tu)) + '</td><td>' + e(y.tl2(s.kz)) + '</td><td><span class="pill pill-' + z[0] + '">' + z[1] + '</span></td></tr>'; }).join('') +
+        '</tbody></table></div>' + (S.length > 8 ? '<p class="mwp-k-not" style="margin-top:6px">Son 8 sipariş gösteriliyor (toplam ' + S.length + ').</p>' : '');
+    } else h += '<p class="mwp-k-not" style="margin-top:10px">' + (x.oz ? 'Panel özetinde sipariş yok.' : 'Bu ortağın panel özeti (uzman.ozet) henüz oluşmamış.') + '</p>';
+    h += '<p class="mwp-k-not" style="margin-top:8px">Bu görünüm ortağın panel özetinden okunur; hiçbir şey değiştirilmez.' + (yeni ? '' : ' Özet eski sürümde; oran yönetim özetinden alındı.') + '</p>';
+    return h;
+  }
+
   function kartBagla(kok, k, y, kapatFn) {
     var e = y.esc;
     ekBilgi(y, k.id).then(function (x) {
@@ -189,6 +227,15 @@
       var t = ev.target; if (!t.closest) return;
       if (kapatFn && (t === kok || t.closest('[data-mwpk-kapat]'))) { kapatFn(); return; }
       var b;
+      if ((b = t.closest('[data-mwpk-onizle]'))) {
+        var on = kok.querySelector('[data-mwpk-on]'); if (!on) return;
+        var ac = on.hidden; on.hidden = !ac; b.setAttribute('aria-expanded', ac ? 'true' : 'false'); b.textContent = ac ? 'Önizlemeyi kapat' : 'Panelini önizle';
+        if (ac && !on.getAttribute('data-yuklu')) {
+          on.innerHTML = '<p class="mwp-k-not">Panel verisi okunuyor…</p>';
+          onizleAl(y, k.id).then(function (x) { on.innerHTML = onizleHtml(k, x, y); if (x) on.setAttribute('data-yuklu', '1'); });
+        }
+        return;
+      }
       if ((b = t.closest('[data-mwpk-islem]'))) { if (kapatFn) kapatFn(); y.islemAc({ is: 'kisi', id: k.id }); return; }
       if ((b = t.closest('[data-mwpk-ugc]'))) { if (kapatFn) kapatFn(); y.islemAc({ is: 'ugcis', id: k.id, kod: b.getAttribute('data-mwpk-ugc') }); return; }
       if ((b = t.closest('[data-mwpk-ba]'))) { try { sessionStorage.setItem('mwp-basvuru-sec', b.getAttribute('data-mwpk-ba')); } catch (x) {} if (kapatFn) kapatFn(); y.git('basvurular', { id: b.getAttribute('data-mwpk-ba') }); return; }
@@ -215,6 +262,8 @@
     '.mwp-k-nkut{background:var(--hl-soft);border-radius:14px;padding:12px 14px;font-size:13.5px;line-height:1.5}.mwp-k-tam{width:100%;margin-top:10px}' +
     '.mwp-k-ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}.mwp-k-li{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;font-size:14px}.mwp-k-li span:not(.pill){display:block;font-size:12.5px;color:var(--muted)}.mwp-k-lia{margin:-4px 0 4px}.mwp-k-lia .btn{padding:4px 10px;font-size:13px}' +
     '.mwp-k-x{margin-left:auto}' +
+    '.mwp-k-on{border:1px solid var(--line);border-radius:18px;padding:16px 18px;background:var(--s2)}.mwp-k-ok{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.mwp-k-ok div{background:#fff;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}.mwp-k-ok .eyebrow{color:var(--muted)}.mwp-k-ok b{font-size:17px;overflow-wrap:anywhere}.mwp-k-on .mw-table td:first-child{min-width:0}' +
+    '@media (max-width:799px){.mwp-k-ok{grid-template-columns:repeat(3,minmax(0,1fr))}}' +
     /* Ortaklar sayfası (liste + kart) */
     '.mwp-o{display:flex;flex-direction:column;gap:20px}.mwp-o-g{display:grid;grid-template-columns:minmax(280px,360px) minmax(0,1fr);gap:20px;align-items:start}' +
     '.mwp-o-ara{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;min-width:260px}.mwp-o-ara input{border:0;outline:0;background:none;width:100%}' +

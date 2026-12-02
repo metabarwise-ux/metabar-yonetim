@@ -59,6 +59,7 @@
     '.mwp-u-tal li{display:flex;flex-direction:column;gap:3px;padding-bottom:12px;border-bottom:1px solid var(--line)}.mwp-u-tal li div{display:flex;justify-content:space-between;gap:8px}.mwp-u-tal li small{color:var(--muted);font-size:12.5px}' +
     '.mwp-u-bar{height:8px;border-radius:999px;background:var(--brand-soft);overflow:hidden}.mwp-u-bar i{display:block;height:100%;background:var(--accent);border-radius:999px}' +
     '.mwp-u-not{margin:0;color:var(--muted);font-size:12.5px}' +
+    '.mwp-u-c.is-sur{opacity:.45}.mwp-u-kol.is-ust{outline:2px dashed var(--brand);outline-offset:-2px;background:var(--brand-soft)}' +
     '.mwp-u .mw-table td:first-child{min-width:150px}' +
     '.mwp-u-ad{all:unset;cursor:pointer;font-weight:600}.mwp-u-ad:hover{text-decoration:underline}.mwp-u-ad:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}' +
     '@media (max-width:1100px){.mwp-u-alt{grid-template-columns:1fr}}' +
@@ -89,7 +90,7 @@
       meta = 'Onay ' + kisa(x.t) + (x.ucret ? ' · ' + tl(x.ucret) : '');
       if (sinir != null) bayrak = sinir < 0 ? '<span class="mwp-u-b k">ödeme süresi geçti</span>' : '<span class="mwp-u-b' + (sinir <= 7 ? ' k' : '') + '">' + ODEME_GUN + ' güne ' + sinir + ' gün</span>';
     }
-    return '<li class="mwp-u-c" data-kisi="' + esc(x.id) + '" tabindex="0" role="button" aria-label="' + esc(x.kod + ' · ' + x.ad + ' · kişi kartını aç') + '">' +
+    return '<li class="mwp-u-c" data-kisi="' + esc(x.id) + '" data-kod="' + esc(x.kod) + '" data-kol="' + esc(k) + '" draggable="true" tabindex="0" role="button" aria-label="' + esc(x.kod + ' · ' + x.ad + ' · kişi kartını aç; Alt+ok tuşlarıyla aşamayı değiştir') + '">' +
       '<div class="mwp-u-ch"><span class="mwp-u-kod">' + esc(x.kod || '—') + '</span>' + bayrak + '</div>' +
       '<b>' + esc(x.ad) + '</b>' + (x.not ? '<span class="muted">' + esc(x.not) + '</span>' : '') +
       '<span class="muted">' + esc(meta) + '</span></li>';
@@ -153,12 +154,12 @@
       else {
         h += '<div class="mwp-u-kw">' + KOLON.map(function (c) {
           var ic = acik.filter(function (x) { return kolonu(x.asama) === c[0]; }).sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
-          return '<section class="mwp-u-kol" aria-label="' + esc(c[1]) + ' sütunu, ' + ic.length + ' iş"><h3><span>' + esc(c[1].toLocaleUpperCase('tr-TR')) + '</span><span>' + ic.length + '</span></h3><ul>' +
+          return '<section class="mwp-u-kol" data-ugc-kol="' + c[0] + '" aria-label="' + esc(c[1]) + ' sütunu, ' + ic.length + ' iş"><h3><span>' + esc(c[1].toLocaleUpperCase('tr-TR')) + '</span><span>' + ic.length + '</span></h3><ul>' +
             (ic.length ? ic.map(function (x) { return kart(D, esc, tl, x); }).join('') : '<li class="mwp-u-bos">—</li>') + '</ul></section>';
         }).join('') + '</div>';
       }
       var bitti = L.filter(function (x) { return x.asama === 'odendi'; }).length, iptal = L.filter(function (x) { return x.asama === 'iptal'; }).length;
-      h += '<p class="mwp-u-not" style="margin-top:12px">' + (bitti ? bitti + ' iş ödendi ve kapandı. ' : '') + (iptal ? iptal + ' iş iptal. ' : '') + (D.kes ? 'Özet boyut sınırı nedeniyle liste kısaltıldı. ' : '') + 'Çekim süresi teslim alındıktan sonra ' + TESLIM_GUN + ' gün, ödeme süresi içerik onayından sonra ' + ODEME_GUN + ' gün varsayılır.</p></section>';
+      h += '<p class="mwp-u-not" style="margin-top:12px">' + (bitti ? bitti + ' iş ödendi ve kapandı. ' : '') + (iptal ? iptal + ' iş iptal. ' : '') + (D.kes ? 'Özet boyut sınırı nedeniyle liste kısaltıldı. ' : '') + 'Kartı başka sütuna sürükleyerek (ya da kart seçiliyken Alt + ←/→) aşamayı değiştirin; değişiklik İşlemler ekranında önizlenip uygulanır. Çekim süresi teslim alındıktan sonra ' + TESLIM_GUN + ' gün, ödeme süresi içerik onayından sonra ' + ODEME_GUN + ' gün varsayılır.</p></section>';
 
       h += '<div class="mwp-u-alt"><section class="card mw-section mw-p0" aria-label="Kullanım hakkı takvimi"><div style="padding:20px 24px 12px"><h2 class="mw-h2 disp">Kullanım hakkı takvimi</h2><p class="muted" style="margin:4px 0 0">Onaylanan her UGC içeriği, sözleşmedeki bitiş tarihiyle.</p></div>';
       if (!lis.length) h += '<p class="muted" style="margin:0;padding:0 24px 20px">Takvimde içerik yok. Onaylanan işlerin kullanım hakkı bitişi (ugchak etiketi) burada listelenir.</p>';
@@ -183,7 +184,25 @@
         var k = t.closest('[data-kisi]');
         if (k && kap.contains(k) && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); y.kisiAc(k.getAttribute('data-kisi')); }
       });
+      // v3.4 sürükle-bırak: kart başka sütuna bırakılınca İşlemler ekranı yeni aşamayla açılır (önizleme; otomatik yazma yok)
+      var HEDEF = { talep: 'talep', onay: 'onay', kargo: 'kargo', cekim: 'uretim', inceleme: 'teslim', odeme: 'onaylandi' };
+      var SIRA = ['talep', 'onay', 'kargo', 'cekim', 'inceleme', 'odeme'];
+      function tasi(li, kol) {
+        if (!li || !kol || li.getAttribute('data-kol') === kol || !HEDEF[kol]) return;
+        y.islemAc({ is: 'ugcis', id: li.getAttribute('data-kisi'), kod: li.getAttribute('data-kod'), durum: HEDEF[kol], kaynak: 'UGC panosu' });
+      }
+      var surulen = null;
+      kap.addEventListener('dragstart', function (e) { var li = e.target.closest && e.target.closest('li[data-kod]'); if (!li) return; surulen = li; li.classList.add('is-sur'); try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', li.getAttribute('data-kod')); } catch (x) {} });
+      kap.addEventListener('dragend', function () { if (surulen) surulen.classList.remove('is-sur'); surulen = null; [].slice.call(kap.querySelectorAll('.is-ust')).forEach(function (n) { n.classList.remove('is-ust'); }); });
+      kap.addEventListener('dragover', function (e) { var kol = e.target.closest && e.target.closest('[data-ugc-kol]'); if (!kol || !surulen) return; e.preventDefault(); [].slice.call(kap.querySelectorAll('.is-ust')).forEach(function (n) { if (n !== kol) n.classList.remove('is-ust'); }); kol.classList.add('is-ust'); });
+      kap.addEventListener('drop', function (e) { var kol = e.target.closest && e.target.closest('[data-ugc-kol]'); if (!kol || !surulen) return; e.preventDefault(); kol.classList.remove('is-ust'); tasi(surulen, kol.getAttribute('data-ugc-kol')); });
       kap.addEventListener('keydown', function (e) {
+        if (e.altKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+          var li = e.target.closest && e.target.closest('li[data-kod]'); if (!li) return;
+          var i = SIRA.indexOf(li.getAttribute('data-kol')) + (e.key === 'ArrowRight' ? 1 : -1);
+          if (i >= 0 && i < SIRA.length) { e.preventDefault(); tasi(li, SIRA[i]); }
+          return;
+        }
         if (e.defaultPrevented || (e.key !== 'Enter' && e.key !== ' ')) return;
         var k = e.target.closest && e.target.closest('li[data-kisi]');
         if (k) { e.preventDefault(); e.stopPropagation(); y.kisiAc(k.getAttribute('data-kisi')); }

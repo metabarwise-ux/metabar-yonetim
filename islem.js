@@ -7,7 +7,7 @@
   "use strict";
 
   /* ---- Derin bağlantı: admin URL'sindeki sorgu parametrelerini uygulamanın #/islem rotasına taşı ---- */
-  var ANAHTAR = ["islem", "is", "prog", "id", "ids", "kurum", "krol", "paket", "durum", "tarih", "kod", "ucret", "ay", "firma", "takip", "siparis", "no", "tur", "adet", "tutar", "kalem", "donem", "belge", "platform", "bitis", "kaynak", "donus"];
+  var ANAHTAR = ["islem", "is", "prog", "id", "ids", "kurum", "krol", "paket", "durum", "tarih", "kod", "ucret", "ay", "firma", "takip", "siparis", "no", "tur", "adet", "tutar", "kalem", "donem", "belge", "platform", "bitis", "url", "kaynak", "donus"];
   var BEKLEYEN = "mwy-islem-bekleyen";
   (function derinBag() {
     try {
@@ -46,7 +46,7 @@
     ["onay", "Başvuruyu onayla"], ["kuyruk", "E-postayla gelen başvuruyu kuyruğa al"], ["red", "Başvuruyu reddet"],
     ["paket", "Deneme paketi durumunu güncelle"], ["kodac", "Influencer kodunu aç"], ["ekip", "Kuruma kişi ekle"],
     ["cikar", "Ortaklığı sonlandır"], ["ugcis", "UGC iş durumunu güncelle"], ["kargo", "Paket kargo takip / sipariş no"], ["materyal", "Materyal talebi durumu"],
-    ["odeme", "Hakediş / UGC ödemesini kaydet"], ["siparis", "0 TL gönderim siparişi taslağı"], ["icerik", "İçerik onay durumu"], ["ugchak", "UGC kullanım hakkı bitişi"], ["kisi", "Kişi genel görünümü"]
+    ["odeme", "Hakediş / UGC ödemesini kaydet"], ["siparis", "0 TL gönderim siparişi taslağı"], ["icerik", "İçerik onay durumu"], ["ugchak", "UGC kullanım hakkı bitişi"], ["belge", "Hakediş belgesi durumu"], ["kisi", "Kişi genel görünümü"]
   ];
   var PROG = [["diyetisyen", "Diyetisyen"], ["influencer", "Influencer"], ["hekim", "Hekim / Kurum — hekim"], ["kurum", "Hekim / Kurum — kurum"], ["ugc", "UGC içerik üreticisi"]];
   var PAKET_DURUM = [["onay", "Onaylandı · kargolanacak"], ["kargo", "Kargoya verildi"], ["teslim", "Teslim edildi · içerik bekleniyor"], ["tamam", "İçerik onaylandı · tamamlandı"], ["gecikti", "Paylaşım süresi doldu"], ["ihlal", "Sözleşme ihlali"]];
@@ -54,6 +54,8 @@
   var MAT_DURUM = [["yeni", "Yeni talep"], ["hazir", "Hazırlandı"], ["kargo", "Kargoya verildi"], ["teslim", "Teslim edildi"]];
   var FIRMA = [["yurtici", "Yurtiçi Kargo"], ["aras", "Aras Kargo"], ["mng", "MNG / DHL eCommerce"], ["surat", "Sürat Kargo"], ["ptt", "PTT Kargo"], ["hepsijet", "HepsiJET"], ["kolaygelsin", "Kolay Gelsin"], ["diger", "Diğer"]];
   var IC_DURUM = [["onay", "Onaylandı"], ["revize", "Düzeltme istendi"], ["red", "Uygun değil"]];
+  var BELGE_DURUM = [["bekleniyor", "Bekleniyor"], ["geldi", "Geldi"], ["eksik", "Eksik / hatalı"]];
+  function urlTemiz(u) { u = String(u || "").trim().replace(/[,\s]/g, ""); return /^https?:\/\/[^\s]+$/i.test(u) ? u.slice(0, 230) : ""; }
   var PLATFORM = [["instagram", "Instagram"], ["tiktok", "TikTok"], ["youtube", "YouTube"], ["diger", "Diğer"]];
   var PAKET_AD = { PS1: "Protein Şase", PC1: "Proteinli Çorba", VT1: "Vitamin Tablet", KL1: "Kolajen" };
   var KROL = [["hekim", "Hekim"], ["diyetisyen", "Diyetisyen"], ["yonetici", "Kurum yöneticisi"]];
@@ -160,8 +162,12 @@
           var no = String(E.icsec[kisiAnahtar(k)] || E.no || "").toLowerCase().replace(/[^a-z0-9]/g, ""); if (!no) return {};
           var eski = (k.tags || []).filter(function (t) { return t.toLowerCase().indexOf("icerik:" + no + ":") === 0; })[0];
           var pl = parca(E.platform).toLowerCase() || (eski ? String(eski.split(":")[3] || "") : "") || "instagram";
-          return { ekle: ["icerik:" + no + ":" + E.durum + ":" + pl], onek: ["icerik:" + no + ":"] };
+          var u = urlTemiz(E.url);
+          return u ? { ekle: ["icerik:" + no + ":" + E.durum + ":" + pl, "iceriklink:" + no + ":" + u], onek: ["icerik:" + no + ":", "iceriklink:" + no + ":"] } : { ekle: ["icerik:" + no + ":" + E.durum + ":" + pl], onek: ["icerik:" + no + ":"] };
         } };
+    } else if ("belge" === E.islem) {
+      var bd = /^\d{4}-\d{2}$/.test(E.donem) ? E.donem : buAy();
+      return { ekle: ["belge:" + bd + ":" + E.durum], kaldir: [], onek: ["belge:" + bd + ":"], adim: ["Belge (e-arşiv fatura / serbest meslek makbuzu) gelince “Geldi”, eksik veya hatalıysa “Eksik / hatalı” yapın; Ödemeler'deki Belge sütunu saatlik özetle güncellenir."], not: "" };
     } else if ("kisi" === E.islem) {
       return { ekle: [], kaldir: [], yalnizGorunum: true, adim: [], not: "" };
     } else if ("ugchak" === E.islem) {
@@ -259,10 +265,18 @@
       var ics = t.filter(function (x) { return x.toLowerCase().indexOf("icerik:") === 0; });
       if (!String(E.icsec[kisiAnahtar(k)] || E.no || "")) ek("dur", ics.length ? "Aşağıdan durumu değişecek içeriği seçin" : "Kişide içerik etiketi yok; onay e-postasındaki içerik numarasını girin");
       if (!var_("ortak:influencer") && !var_("ortak:ugc") && !var_("uzman")) ek("uyari", "Kişi influencer/ortak görünmüyor");
+      if (E.url && !urlTemiz(E.url)) ek("dur", "Bağlantı geçersiz; http(s) ile başlayan tam adresi yapıştırın");
+      else if (urlTemiz(E.url)) ek("ok", "Bağlantı kaydedilecek; içerik kütüphanesinde “Aç” ile açılır");
+      else ek("bilgi", "Bağlantı girilmedi; içerik kütüphanesinde “Bağlantı e-postada” yazmaya devam eder");
     } else if ("ugchak" === E.islem) {
       if (!kodla(E.kod)) ek("dur", "UGC iş kodu girilmedi");
       else if (!t.some(function (x) { return x.toLowerCase().indexOf("ugc:" + kodla(E.kod).toLowerCase() + ":") === 0; })) ek("uyari", "Kişide bu koda ait UGC işi yok");
       if (kur.kal.length) ek("bilgi", "Önceki bitiş değiştirilecek: <code>" + esc(kur.kal.join(", ")) + "</code>");
+    } else if ("belge" === E.islem) {
+      if (!/^\d{4}-\d{2}$/.test(E.donem || "")) ek("bilgi", "Dönem girilmedi; bu ay (" + esc(buAy()) + ") kullanılacak");
+      if (!var_("uzmanmod:nakit") && !var_("ortak:influencer")) ek("uyari", "Kişi nakit hakediş alan bir ortak görünmüyor");
+      var eb = t.filter(function (x) { return x.indexOf("belge:") === 0; });
+      eb.length ? ek("bilgi", "Kayıtlı belge durumları: <code>" + esc(eb.join(", ")) + "</code>") : ek("bilgi", "Bu kişi için ilk belge kaydı");
     } else if ("ugcis" === E.islem) {
       if (!kodla(E.kod)) ek("dur", "UGC iş kodu girilmedi");
       if (!var_("ortak:ugc")) ek("uyari", "Kişide <code>ortak:ugc</code> yok");
@@ -315,9 +329,9 @@
     if (q.islem === "ret") q.islem = "red";
     return {
       islem: q.islem || "onay", prog: q.prog || "diyetisyen", ids: (q.ids || q.id || "").split(/[\s,;]+/).filter(Boolean),
-      kurum: q.kurum || "", krol: q.krol || "hekim", paket: q.paket || "", durum: q.durum || ({ ugcis: "onaylandi", materyal: "hazir", icerik: "onay" }[q.islem] || "onay"),
+      kurum: q.kurum || "", krol: q.krol || "hekim", paket: q.paket || "", durum: q.durum || ({ ugcis: "onaylandi", materyal: "hazir", icerik: "onay", belge: "geldi" }[q.islem] || "onay"),
       firma: q.firma || "", takip: q.takip || "", siparis: q.siparis || "", no: q.no || "", tur: q.tur || "", adet: q.adet || "",
-      kalem: q.kalem || "", donem: q.donem || "", belge: q.belge || "", platform: q.platform || "", bitis: q.bitis || "",
+      kalem: q.kalem || "", donem: q.donem || "", belge: q.belge || "", platform: q.platform || "", bitis: q.bitis || "", url: q.url || "",
       tutarHam: q.tutar || "", tutarlar: {}, icsec: {}, varyant: {},
       tarih: q.tarih || bugun(), kod: q.kod || "", ucret: q.ucret || "", ay: q.ay || "12", kaynak: q.kaynak || "", donus: q.donus || ""
     };
@@ -357,6 +371,7 @@
     if (E.islem === "siparis") a = "0 TL gönderim siparişi · " + kodla(E.paket);
     if (E.islem === "icerik") a = "İçerik · " + ad(IC_DURUM, E.durum);
     if (E.islem === "kisi") a = "Kişi genel görünümü";
+    if (E.islem === "belge") a = "Hakediş belgesi · " + (/^\d{4}-\d{2}$/.test(E.donem) ? E.donem : buAy()) + " · " + ad(BELGE_DURUM, E.durum);
     if (E.islem === "ugchak") a = "UGC " + kodla(E.kod) + " · kullanım hakkı";
     if (E.islem === "ugcis") a = "UGC " + kodla(E.kod) + " · " + ad(UGC_DURUM, E.durum);
     return a;
@@ -381,6 +396,7 @@
       case "ekip": return "Kuruma kişi ekle";
       case "cikar": return "Ortaklığı sonlandır";
       case "kisi": return "Kişi genel görünümü";
+      case "belge": return "Hakediş belgesi durumunu kaydet";
     }
     return ad(ISLEMLER, E.islem);
   }
@@ -426,7 +442,8 @@
     if (E.islem === "materyal") f += alan("mwis-no", "Talep no", '<input id="mwis-no" value="' + esc(E.no) + '" autocomplete="off">') + alan("mwis-durum", "Yeni durum", sec("mwis-durum", MAT_DURUM, E.durum)) + alan("mwis-tarih", "Tarih", '<input type="date" id="mwis-tarih" value="' + esc(E.tarih) + '">') + alan("mwis-tur", "Materyal türü", '<input id="mwis-tur" value="' + esc(E.tur) + '" placeholder="brosur+poster" autocomplete="off">', "ilk kayıtta") + alan("mwis-adet", "Adet", '<input type="number" min="1" id="mwis-adet" value="' + esc(E.adet) + '">', "ilk kayıtta");
     if (E.islem === "odeme") f += alan("mwis-kalem", "Kalem", '<input id="mwis-kalem" value="' + esc(E.kalem || "hakedis") + '" placeholder="hakedis veya UGC iş kodu" autocomplete="off">', "hakedis / UGC iş kodu") + (kalemUgc(E) ? "" : alan("mwis-donem", "Dönem", '<input type="month" id="mwis-donem" value="' + esc(/^\d{4}-\d{2}$/.test(E.donem) ? E.donem : buAy()) + '">') + alan("mwis-belge", "Belge no", '<input id="mwis-belge" value="' + esc(E.belge) + '" autocomplete="off">', "isteğe bağlı")) + (kalemUgc(E) ? alan("mwis-tarih", "Ödeme tarihi", '<input type="date" id="mwis-tarih" value="' + esc(E.tarih) + '">') : "");
     if (E.islem === "siparis") f += alan("mwis-paket", "Paket kodu", '<input id="mwis-paket" value="' + esc(E.paket) + '" autocomplete="off">');
-    if (E.islem === "icerik") f += alan("mwis-durum", "Yeni durum", sec("mwis-durum", IC_DURUM, E.durum)) + alan("mwis-platform", "Platform", sec("mwis-platform", [["", "Etiketteki gibi"]].concat(PLATFORM), E.platform)) + alan("mwis-no", "İçerik no", '<input id="mwis-no" value="' + esc(E.no) + '" placeholder="I…" autocomplete="off">', "listede yoksa");
+    if (E.islem === "icerik") f += alan("mwis-durum", "Yeni durum", sec("mwis-durum", IC_DURUM, E.durum)) + alan("mwis-platform", "Platform", sec("mwis-platform", [["", "Etiketteki gibi"]].concat(PLATFORM), E.platform)) + alan("mwis-no", "İçerik no", '<input id="mwis-no" value="' + esc(E.no) + '" placeholder="I…" autocomplete="off">', "listede yoksa") + alan("mwis-url", "Bağlantı", '<input id="mwis-url" type="url" value="' + esc(E.url) + '" placeholder="https://…" autocomplete="off">', "e-postadaki paylaşım bağlantısı · isteğe bağlı");
+    if (E.islem === "belge") f += alan("mwis-donem", "Dönem", '<input type="month" id="mwis-donem" value="' + esc(/^\d{4}-\d{2}$/.test(E.donem) ? E.donem : buAy()) + '">') + alan("mwis-durum", "Belge durumu", sec("mwis-durum", BELGE_DURUM, E.durum));
     if (E.islem === "ugchak") f += alan("mwis-kod", "UGC iş kodu", '<input id="mwis-kod" value="' + esc(E.kod) + '" autocomplete="off">') + alan("mwis-bitis", "Yeni bitiş", '<input type="date" id="mwis-bitis" value="' + esc(E.bitis) + '">', "boşsa mevcut bitiş + ay") + alan("mwis-ay", "Uzatma (ay)", '<input type="number" min="1" id="mwis-ay" value="' + esc(E.ay) + '">');
     f += alan("mwis-ids", "Kişiler", '<input id="mwis-ids" value="' + esc(E.ids.join(", ")) + '" placeholder="Müşteri no veya e-posta, virgülle">', "birden çok olabilir");
     if (!formAcikMi(E)) return '<div class="mwis-ozet"><span class="muted">İşlem: <b>' + esc(islemAdi(E)) + "</b>" + (E.ids.length ? " · " + E.ids.length + " kişi" : "") + '</span><button type="button" class="btn btn-tertiary" data-mwis="form">İşlemi veya kişileri değiştir</button></div>';
@@ -486,7 +503,7 @@
   }
 
   /* Kişi genel görünümü: etiket grupları + bu ekrandaki işlemlere kısayollar */
-  var GRUP = [["Rol ve ortaklık", /^(uzman$|uzmanonayli$|ortak:|kurum:|kurumrol:|infdurum:|ortaklik:|danisman-onay$)/], ["Başvuru", /^(uzmanbekliyor$|uzmanbasvuru$|basvuru|b-)/], ["Paket ve gönderim", /^(gonderim:|paketdurum:|kargotakip:|gonderimsip:|sozlesme:)/], ["UGC", /^(ugc:|ugchak:|ugcucret:|ugclisans:)/], ["İçerik", /^icerik:/], ["Ödeme", /^odeme:/], ["Materyal", /^materyal:/]];
+  var GRUP = [["Rol ve ortaklık", /^(uzman$|uzmanonayli$|ortak:|kurum:|kurumrol:|infdurum:|ortaklik:|danisman-onay$)/], ["Başvuru", /^(uzmanbekliyor$|uzmanbasvuru$|basvuru|b-)/], ["Paket ve gönderim", /^(gonderim:|paketdurum:|kargotakip:|gonderimsip:|sozlesme:)/], ["UGC", /^(ugc:|ugchak:|ugcucret:|ugclisans:)/], ["İçerik", /^(icerik:|iceriklink:)/], ["Ödeme", /^(odeme:|belge:)/], ["Materyal", /^materyal:/]];
   function kisiGorunum(k) {
     var t = k.tags || [], kalan = t.slice(), h = '<div class="mwis-g">';
     GRUP.forEach(function (g) { var l = t.filter(function (x) { return g[1].test(x.toLowerCase()); }); kalan = kalan.filter(function (x) { return l.indexOf(x) < 0; }); if (l.length) h += "<div><h4>" + esc(g[0]) + " · " + l.length + "</h4>" + etiketler(l, "") + "</div>"; });
@@ -499,7 +516,8 @@
     Object.keys(pk).forEach(function (c) { ek("Paket " + c + " durumu", { islem: "paket", paket: c }); ek("Paket " + c + " takip no", { islem: "kargo", paket: c }); ek("Paket " + c + " 0 TL sipariş", { islem: "siparis", paket: c }); });
     var uj = {}; low.forEach(function (x) { var p = x.split(":"); if (p[0] === "ugc" && p[1]) uj[p[1].toUpperCase()] = 1; });
     Object.keys(uj).forEach(function (c) { ek("UGC " + c + " aşaması", { islem: "ugcis", kod: c }); ek("UGC " + c + " kullanım hakkı", { islem: "ugchak", kod: c }); ek("UGC " + c + " ödendi", { islem: "odeme", kalem: c }); });
-    if (low.some(function (x) { return x.indexOf("icerik:") === 0; })) ek("İçerik durumu", { islem: "icerik", durum: "onay" });
+    if (low.some(function (x) { return x.indexOf("icerik:") === 0; })) ek("İçerik durumu / bağlantısı", { islem: "icerik", durum: "onay" });
+    if (low.indexOf("uzmanmod:nakit") > -1 || low.some(function (x) { return x.indexOf("odeme:") === 0; })) ek("Hakediş belgesi durumu", { islem: "belge", durum: "geldi" });
     var mn = {}; low.forEach(function (x) { var p = x.split(":"); if (p[0] === "materyal" && p[1]) mn[p[1].toUpperCase()] = 1; });
     Object.keys(mn).forEach(function (c) { ek("Materyal " + c + " durumu", { islem: "materyal", no: c }); });
     if (low.some(function (x) { return /^kurum:/.test(x); })) ek("Yeni materyal talebi", { islem: "materyal", durum: "yeni", no: "" });
@@ -554,14 +572,15 @@
 
   function formOku(kap) {
     var E = durum.E, v = function (id) { var el = kap.querySelector("#" + id); return el ? el.value : null; };
-    ["islem", "prog", "kurum", "krol", "paket", "durum", "tarih", "kod", "ucret", "ay", "firma", "takip", "siparis", "no", "tur", "adet", "kalem", "donem", "belge", "platform", "bitis"].forEach(function (k) { var x = v("mwis-" + k); if (x != null) E[k] = x.trim(); });
+    ["islem", "prog", "kurum", "krol", "paket", "durum", "tarih", "kod", "ucret", "ay", "firma", "takip", "siparis", "no", "tur", "adet", "kalem", "donem", "belge", "platform", "bitis", "url"].forEach(function (k) { var x = v("mwis-" + k); if (x != null) E[k] = x.trim(); });
     var ids = v("mwis-ids"); if (ids != null) E.ids = ids.split(/[\s,;]+/).filter(Boolean);
     duzelt(E);
   }
   function duzelt(E) {
-    var gecerli = { paket: PAKET_DURUM, ugcis: UGC_DURUM, materyal: MAT_DURUM, icerik: IC_DURUM }[E.islem];
+    var gecerli = { paket: PAKET_DURUM, ugcis: UGC_DURUM, materyal: MAT_DURUM, icerik: IC_DURUM, belge: BELGE_DURUM }[E.islem];
     if (gecerli && !gecerli.some(function (x) { return x[0] === E.durum; })) E.durum = { ugcis: "onaylandi", materyal: "hazir" }[E.islem] || gecerli[0][0];
     if (E.islem === "materyal" && E.durum === "yeni" && !E.no) E.no = yeniNo("M");
+    if (E.islem === "belge" && !/^\d{4}-\d{2}$/.test(E.donem || "")) E.donem = buAy();
   }
 
   async function onizle(kap, gql) {

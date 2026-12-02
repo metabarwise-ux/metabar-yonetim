@@ -11,7 +11,7 @@
   function yaz(o) { try { localStorage.setItem(LS, JSON.stringify(o)); } catch (e) {} }
   // Havale/EFT ile ödeme bekleyen siparişler (Ödeme bekleyenler sayfasıyla aynı sorgu ve süzgeç; salt okuma).
   var SIP = null, SIP_T = 0, SIP_YUK = false;
-  var SIP_Q = '{ orders(first: 100, query: "financial_status:pending", sortKey: CREATED_AT, reverse: true) { nodes { id name createdAt cancelledAt tags purchasingEntity { __typename } customer { id displayName } shippingAddress { firstName } totalPriceSet { shopMoney { amount } } } } }';
+  var SIP_Q = '{ orders(first: 100, query: "financial_status:pending status:open", sortKey: CREATED_AT, reverse: true) { nodes { id name createdAt cancelledAt tags purchasingEntity { __typename } customer { id displayName } shippingAddress { firstName } totalPriceSet { shopMoney { amount } } } } }';
   function siparisCek(y, kap) {
     if (SIP_YUK || !y || typeof y.gql !== "function" || (SIP && Date.now() - SIP_T < 3e5)) return;
     SIP_YUK = true;
